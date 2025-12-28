@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎮 가위바위보 - Physics Edition</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Noto+Sans+KR:wght@400;600;700&display=swap"
+        rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            min-height: 100vh;
+            background: #0a0a0f;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #physics-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+
+        .game-overlay {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: rgba(15, 15, 25, 0.85);
+            backdrop-filter: blur(30px);
+            border-radius: 40px;
+            padding: 50px;
+            box-shadow:
+                0 0 80px rgba(139, 92, 246, 0.3),
+                0 0 150px rgba(236, 72, 153, 0.2),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(139, 92, 246, 0.3);
+            text-align: center;
+            max-width: 700px;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .game-container::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: conic-gradient(from 0deg,
+                    transparent,
+                    rgba(139, 92, 246, 0.1),
+                    transparent,
+                    rgba(236, 72, 153, 0.1),
+                    transparent);
+            animation: rotate 10s linear infinite;
+            z-index: -1;
+        }
+
+        @keyframes rotate {
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 3rem;
+            font-weight: 900;
+            margin-bottom: 5px;
+            background: linear-gradient(135deg, #8b5cf6, #ec4899, #06b6d4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: titleGlow 3s ease-in-out infinite;
+            letter-spacing: 3px;
+        }
+
+        @keyframes titleGlow {
+
+            0%,
+            100% {
+                filter: drop-shadow(0 0 20px rgba(139, 92, 246, 0.8));
+            }
+
+            50% {
+                filter: drop-shadow(0 0 40px rgba(236, 72, 153, 0.8));
+            }
+        }
+
+        .subtitle {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.9rem;
+            margin-bottom: 30px;
+            letter-spacing: 2px;
+        }
+
+        .score-board {
+            display: flex;
+            justify-content: center;
+            gap: 60px;
+            margin-bottom: 30px;
+        }
+
+        .score-item {
+            position: relative;
+            padding: 25px 45px;
+        }
+
+        .score-item::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 25px;
+            padding: 2px;
+            background: linear-gradient(135deg, #8b5cf6, #ec4899);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+        }
+
+        .score-label {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 1rem;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .score-value {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 3rem;
+            font-weight: 900;
+        }
+
+        .player-score .score-value {
+            color: #34d399;
+            text-shadow: 0 0 30px rgba(52, 211, 153, 0.5);
+        }
+
+        .computer-score .score-value {
+            color: #f87171;
+            text-shadow: 0 0 30px rgba(248, 113, 113, 0.5);
+        }
+
+        .battle-arena {
+            position: relative;
+            height: 200px;
+            margin: 30px 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .choice-display {
+            font-size: 6rem;
+            width: 150px;
+            height: 150px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+            border-radius: 40px;
+            position: relative;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .choice-display.player {
+            box-shadow: 0 0 50px rgba(52, 211, 153, 0.3);
+            border: 2px solid rgba(52, 211, 153, 0.4);
+        }
+
+        .choice-display.computer {
+            box-shadow: 0 0 50px rgba(248, 113, 113, 0.3);
+            border: 2px solid rgba(248, 113, 113, 0.4);
+        }
+
+        .choice-display.shake {
+            animation: powerShake 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+        }
+
+        @keyframes powerShake {
+
+            0%,
+            100% {
+                transform: translateX(0) rotate(0);
+            }
+
+            10% {
+                transform: translateX(-15px) rotate(-8deg);
+            }
+
+            20% {
+                transform: translateX(15px) rotate(8deg);
+            }
+
+            30% {
+                transform: translateX(-12px) rotate(-6deg);
+            }
+
+            40% {
+                transform: translateX(12px) rotate(6deg);
+            }
+
+            50% {
+                transform: translateX(-8px) rotate(-4deg);
+            }
+
+            60% {
+                transform: translateX(8px) rotate(4deg);
+            }
+
+            70% {
+                transform: translateX(-4px) rotate(-2deg);
+            }
+
+            80% {
+                transform: translateX(4px) rotate(2deg);
+            }
+        }
+
+        .vs-container {
+            margin: 0 40px;
+            position: relative;
+        }
+
+        .vs {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: 900;
+            background: linear-gradient(135deg, #fbbf24, #f97316);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: vsPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes vsPulse {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.2);
+            }
+        }
+
+        .choice-label {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.85rem;
+            margin-top: 15px;
+            letter-spacing: 1px;
+        }
+
+        .result-message {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.6rem;
+            font-weight: 700;
+            margin: 20px 0 30px;
+            min-height: 45px;
+            letter-spacing: 2px;
+            transition: all 0.4s ease;
+        }
+
+        .result-message.win {
+            color: #34d399;
+            text-shadow: 0 0 40px rgba(52, 211, 153, 0.7);
+            animation: winPulse 0.5s ease-out;
+        }
+
+        .result-message.lose {
+            color: #f87171;
+            text-shadow: 0 0 40px rgba(248, 113, 113, 0.7);
+        }
+
+        .result-message.draw {
+            color: #fbbf24;
+            text-shadow: 0 0 40px rgba(251, 191, 36, 0.7);
+        }
+
+        .result-message.waiting {
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        @keyframes winPulse {
+            0% {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+
+            50% {
+                transform: scale(1.1);
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        .choices-container {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .choice-btn {
+            width: 120px;
+            height: 120px;
+            font-size: 4rem;
+            border: none;
+            border-radius: 35px;
+            cursor: pointer;
+            position: relative;
+            background: linear-gradient(145deg, #1e1e2e, #252535);
+            box-shadow:
+                0 10px 40px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            overflow: hidden;
+        }
+
+        .choice-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 35px;
+            padding: 3px;
+            background: linear-gradient(135deg, #8b5cf6, #ec4899, #06b6d4);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .choice-btn::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0%, transparent 70%);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: width 0.5s, height 0.5s;
+        }
+
+        .choice-btn:hover::before {
+            opacity: 1;
+        }
+
+        .choice-btn:hover {
+            transform: translateY(-15px) scale(1.05);
+            box-shadow:
+                0 25px 60px rgba(139, 92, 246, 0.4),
+                0 0 80px rgba(236, 72, 153, 0.2);
+        }
+
+        .choice-btn:active::after {
+            width: 200px;
+            height: 200px;
+        }
+
+        .choice-btn:active {
+            transform: translateY(-5px) scale(0.98);
+        }
+
+        .reset-btn {
+            background: transparent;
+            border: 2px solid rgba(139, 92, 246, 0.5);
+            color: rgba(255, 255, 255, 0.7);
+            padding: 15px 45px;
+            font-size: 1rem;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Noto Sans KR', sans-serif;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        .reset-btn:hover {
+            background: linear-gradient(135deg, rgba(139, 92, 246, 0.2), rgba(236, 72, 153, 0.2));
+            border-color: #8b5cf6;
+            color: #fff;
+            transform: translateY(-3px);
+            box-shadow: 0 10px 40px rgba(139, 92, 246, 0.3);
+        }
+
+        .history {
+            margin-top: 25px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .history-title {
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.85rem;
+            margin-bottom: 15px;
+            letter-spacing: 1px;
+        }
+
+        .history-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .history-item {
+            font-size: 0.85rem;
+            padding: 8px 16px;
+            border-radius: 25px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 600;
+            transition: transform 0.2s ease;
+        }
+
+        .history-item:hover {
+            transform: scale(1.1);
+        }
+
+        .history-item.win {
+            background: rgba(52, 211, 153, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(52, 211, 153, 0.3);
+        }
+
+        .history-item.lose {
+            background: rgba(248, 113, 113, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(248, 113, 113, 0.3);
+        }
+
+        .history-item.draw {
+            background: rgba(251, 191, 36, 0.15);
+            color: #fbbf24;
+            border: 1px solid rgba(251, 191, 36, 0.3);
+        }
+
+        .combo-display {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            color: #fbbf24;
+            opacity: 0;
+            transform: scale(0);
+            transition: all 0.3s ease;
+        }
+
+        .combo-display.active {
+            opacity: 1;
+            transform: scale(1);
+            animation: comboPop 0.5s ease-out;
+        }
+
+        @keyframes comboPop {
+            0% {
+                transform: scale(0) rotate(-10deg);
+            }
+
+            50% {
+                transform: scale(1.3) rotate(5deg);
+            }
+
+            100% {
+                transform: scale(1) rotate(0);
+            }
+        }
+
+        .streak-fire {
+            font-size: 1.5rem;
+            margin-left: 5px;
+        }
+
+        @media (max-width: 600px) {
+            .game-container {
+                padding: 30px 20px;
+                border-radius: 30px;
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+
+            .choice-btn {
+                width: 90px;
+                height: 90px;
+                font-size: 3rem;
+            }
+
+            .choice-display {
+                width: 100px;
+                height: 100px;
+                font-size: 4rem;
+            }
+
+            .score-board {
+                gap: 30px;
+            }
+
+            .score-item {
+                padding: 15px 25px;
+            }
+
+            .vs-container {
+                margin: 0 20px;
+            }
+
+            .result-message {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <canvas id="physics-canvas"></canvas>
+
+    <div class="game-overlay">
+        <div class="game-container">
+            <div class="combo-display" id="comboDisplay">
+                🔥 COMBO x<span id="comboCount">0</span>
+                <span class="streak-fire" id="streakFire"></span>
+            </div>
+
+            <h1>가위바위보</h1>
+            <p class="subtitle">PHYSICS EDITION</p>
+
+            <div class="score-board">
+                <div class="score-item player-score">
+                    <div class="score-label">👤 PLAYER</div>
+                    <div class="score-value" id="playerScore">0</div>
+                </div>
+                <div class="score-item computer-score">
+                    <div class="score-label">🤖 CPU</div>
+                    <div class="score-value" id="computerScore">0</div>
+                </div>
+            </div>
+
+            <div class="battle-arena">
+                <div>
+                    <div class="choice-display player" id="playerChoice">❓</div>
+                    <div class="choice-label">YOUR PICK</div>
+                </div>
+                <div class="vs-container">
+                    <div class="vs">VS</div>
+                </div>
+                <div>
+                    <div class="choice-display computer" id="computerChoice">❓</div>
+                    <div class="choice-label">CPU PICK</div>
+                </div>
+            </div>
+
+            <div class="result-message waiting" id="resultMessage">
+                SELECT YOUR WEAPON!
+            </div>
+
+            <div class="choices-container">
+                <button class="choice-btn" data-choice="scissors" title="가위">✌️</button>
+                <button class="choice-btn" data-choice="rock" title="바위">✊</button>
+                <button class="choice-btn" data-choice="paper" title="보">🖐️</button>
+            </div>
+
+            <button class="reset-btn" id="resetBtn">🔄 RESET SCORE</button>
+
+            <div class="history">
+                <div class="history-title">📋 BATTLE HISTORY</div>
+                <div class="history-list" id="historyList">
+                    <span style="color: rgba(255,255,255,0.3);">No battles yet</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ===== PHYSICS ENGINE SETUP =====
+        const { Engine, Render, Runner, Bodies, Body, World, Events, Composite } = Matter;
+
+        const canvas = document.getElementById('physics-canvas');
+        const engine = Engine.create();
+        engine.gravity.y = 0.5;
+
+        const render = Render.create({
+            canvas: canvas,
+            engine: engine,
+            options: {
+                width: window.innerWidth,
+                height: window.innerHeight,
+                wireframes: false,
+                background: 'transparent',
+                pixelRatio: window.devicePixelRatio
+            }
+        });
+
+        Render.run(render);
+        const runner = Runner.create();
+        Runner.run(runner, engine);
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            render.canvas.width = window.innerWidth;
+            render.canvas.height = window.innerHeight;
+            render.options.width = window.innerWidth;
+            render.options.height = window.innerHeight;
+        });
+
+        // Remove bodies that fall off screen
+        Events.on(engine, 'afterUpdate', () => {
+            const allBodies = Composite.allBodies(engine.world);
+            allBodies.forEach(body => {
+                if (body.position.y > window.innerHeight + 100 ||
+                    body.position.x < -100 ||
+                    body.position.x > window.innerWidth + 100) {
+                    World.remove(engine.world, body);
+                }
+            });
+        });
+
+        // ===== PARTICLE SYSTEM =====
+        const colors = {
+            win: ['#34d399', '#10b981', '#6ee7b7', '#a7f3d0'],
+            lose: ['#f87171', '#ef4444', '#fca5a5', '#fecaca'],
+            draw: ['#fbbf24', '#f59e0b', '#fcd34d', '#fef3c7'],
+            neutral: ['#8b5cf6', '#ec4899', '#06b6d4', '#a855f7']
+        };
+
+        function createParticle(x, y, colorSet = 'neutral') {
+            const palette = colors[colorSet];
+            const color = palette[Math.floor(Math.random() * palette.length)];
+            const size = 5 + Math.random() * 15;
+
+            const shapes = [
+                Bodies.circle(x, y, size, {
+                    render: { fillStyle: color },
+                    frictionAir: 0.02,
+                    restitution: 0.6
+                }),
+                Bodies.polygon(x, y, Math.floor(3 + Math.random() * 4), size, {
+                    render: { fillStyle: color },
+                    frictionAir: 0.02,
+                    restitution: 0.6
+                }),
+                Bodies.rectangle(x, y, size, size, {
+                    render: { fillStyle: color },
+                    frictionAir: 0.02,
+                    restitution: 0.6,
+                    angle: Math.random() * Math.PI
+                })
+            ];
+
+            const particle = shapes[Math.floor(Math.random() * shapes.length)];
+            Body.setVelocity(particle, {
+                x: (Math.random() - 0.5) * 25,
+                y: -Math.random() * 20 - 5
+            });
+            Body.setAngularVelocity(particle, (Math.random() - 0.5) * 0.3);
+
+            return particle;
+        }
+
+        function explodeParticles(x, y, count = 30, colorSet = 'neutral') {
+            const particles = [];
+            for (let i = 0; i < count; i++) {
+                particles.push(createParticle(
+                    x + (Math.random() - 0.5) * 50,
+                    y + (Math.random() - 0.5) * 50,
+                    colorSet
+                ));
+            }
+            World.add(engine.world, particles);
+        }
+
+        function createRain(colorSet = 'neutral') {
+            const count = 15;
+            for (let i = 0; i < count; i++) {
+                setTimeout(() => {
+                    const x = Math.random() * window.innerWidth;
+                    const particle = createParticle(x, -50, colorSet);
+                    Body.setVelocity(particle, {
+                        x: (Math.random() - 0.5) * 5,
+                        y: Math.random() * 5
+                    });
+                    World.add(engine.world, particle);
+                }, i * 50);
+            }
+        }
+
+        function createFireworks(x, y, colorSet = 'neutral') {
+            const waves = 3;
+            for (let w = 0; w < waves; w++) {
+                setTimeout(() => {
+                    explodeParticles(x, y, 20, colorSet);
+                }, w * 150);
+            }
+        }
+
+        // Ambient particles
+        function createAmbientParticle() {
+            const x = Math.random() * window.innerWidth;
+            const particle = createParticle(x, -30, 'neutral');
+            Body.setVelocity(particle, {
+                x: (Math.random() - 0.5) * 2,
+                y: Math.random() * 2 + 1
+            });
+            World.add(engine.world, particle);
+        }
+
+        setInterval(createAmbientParticle, 500);
+
+        // ===== GAME LOGIC =====
+        const playerChoiceEl = document.getElementById('playerChoice');
+        const computerChoiceEl = document.getElementById('computerChoice');
+        const playerScoreEl = document.getElementById('playerScore');
+        const computerScoreEl = document.getElementById('computerScore');
+        const resultMessageEl = document.getElementById('resultMessage');
+        const historyListEl = document.getElementById('historyList');
+        const resetBtn = document.getElementById('resetBtn');
+        const choiceBtns = document.querySelectorAll('.choice-btn');
+        const comboDisplay = document.getElementById('comboDisplay');
+        const comboCount = document.getElementById('comboCount');
+        const streakFire = document.getElementById('streakFire');
+
+        let playerScore = 0;
+        let computerScore = 0;
+        let history = [];
+        let isPlaying = false;
+        let winStreak = 0;
+
+        const choiceEmojis = {
+            scissors: '✌️',
+            rock: '✊',
+            paper: '🖐️'
+        };
+
+        const choiceNames = {
+            scissors: '가위',
+            rock: '바위',
+            paper: '보'
+        };
+
+        function getComputerChoice() {
+            const choices = ['scissors', 'rock', 'paper'];
+            return choices[Math.floor(Math.random() * 3)];
+        }
+
+        function determineWinner(player, computer) {
+            if (player === computer) return 'draw';
+            if (
+                (player === 'scissors' && computer === 'paper') ||
+                (player === 'rock' && computer === 'scissors') ||
+                (player === 'paper' && computer === 'rock')
+            ) {
+                return 'win';
+            }
+            return 'lose';
+        }
+
+        function getResultMessage(result, playerChoice, computerChoice) {
+            const playerName = choiceNames[playerChoice];
+            const computerName = choiceNames[computerChoice];
+
+            if (result === 'win') {
+                const msgs = ['VICTORY!', 'YOU WIN!', 'PERFECT!', 'EXCELLENT!'];
+                return msgs[Math.floor(Math.random() * msgs.length)];
+            } else if (result === 'lose') {
+                const msgs = ['DEFEATED...', 'CPU WINS', 'NEXT TIME!', 'TRY AGAIN!'];
+                return msgs[Math.floor(Math.random() * msgs.length)];
+            } else {
+                return 'DRAW!';
+            }
+        }
+
+        function updateCombo(result) {
+            if (result === 'win') {
+                winStreak++;
+                if (winStreak >= 2) {
+                    comboDisplay.classList.add('active');
+                    comboCount.textContent = winStreak;
+
+                    let fires = '';
+                    for (let i = 0; i < Math.min(winStreak, 5); i++) {
+                        fires += '🔥';
+                    }
+                    streakFire.textContent = fires;
+                }
+            } else {
+                winStreak = 0;
+                comboDisplay.classList.remove('active');
+            }
+        }
+
+        function updateHistory(result, playerChoice, computerChoice) {
+            history.unshift({
+                result,
+                player: playerChoice,
+                computer: computerChoice
+            });
+
+            if (history.length > 8) history.pop();
+
+            historyListEl.innerHTML = history.map(item => `
+                <span class="history-item ${item.result}">
+                    ${choiceEmojis[item.player]} vs ${choiceEmojis[item.computer]}
+                    ${item.result === 'win' ? 'W' : item.result === 'lose' ? 'L' : 'D'}
+                </span>
+            `).join('');
+        }
+
+        async function play(playerChoice) {
+            if (isPlaying) return;
+            isPlaying = true;
+
+            // Get button position for particles
+            const btn = document.querySelector(`[data-choice="${playerChoice}"]`);
+            const rect = btn.getBoundingClientRect();
+            explodeParticles(rect.left + rect.width / 2, rect.top + rect.height / 2, 15, 'neutral');
+
+            playerChoiceEl.classList.add('shake');
+            computerChoiceEl.classList.add('shake');
+
+            playerChoiceEl.textContent = '❓';
+            computerChoiceEl.textContent = '❓';
+            resultMessageEl.textContent = 'FIGHTING...';
+            resultMessageEl.className = 'result-message waiting';
+
+            await new Promise(resolve => setTimeout(resolve, 700));
+
+            const computerChoice = getComputerChoice();
+            const result = determineWinner(playerChoice, computerChoice);
+
+            playerChoiceEl.textContent = choiceEmojis[playerChoice];
+            computerChoiceEl.textContent = choiceEmojis[computerChoice];
+            playerChoiceEl.classList.remove('shake');
+            computerChoiceEl.classList.remove('shake');
+
+            // Get display positions for effects
+            const playerRect = playerChoiceEl.getBoundingClientRect();
+            const computerRect = computerChoiceEl.getBoundingClientRect();
+            const centerX = window.innerWidth / 2;
+            const centerY = playerRect.top + playerRect.height / 2;
+
+            if (result === 'win') {
+                playerScore++;
+                playerScoreEl.textContent = playerScore;
+
+                // Victory effects
+                createFireworks(playerRect.left + playerRect.width / 2, playerRect.top, 'win');
+                createFireworks(centerX, centerY - 50, 'win');
+                createRain('win');
+
+                if (winStreak >= 2) {
+                    setTimeout(() => createFireworks(centerX, window.innerHeight / 3, 'win'), 300);
+                }
+            } else if (result === 'lose') {
+                computerScore++;
+                computerScoreEl.textContent = computerScore;
+
+                // Defeat effects
+                explodeParticles(computerRect.left + computerRect.width / 2, computerRect.top, 25, 'lose');
+            } else {
+                // Draw effects
+                explodeParticles(centerX, centerY, 30, 'draw');
+            }
+
+            updateCombo(result);
+            resultMessageEl.textContent = getResultMessage(result, playerChoice, computerChoice);
+            resultMessageEl.className = `result-message ${result}`;
+            updateHistory(result, playerChoice, computerChoice);
+
+            isPlaying = false;
+        }
+
+        function reset() {
+            playerScore = 0;
+            computerScore = 0;
+            history = [];
+            winStreak = 0;
+
+            playerScoreEl.textContent = '0';
+            computerScoreEl.textContent = '0';
+            playerChoiceEl.textContent = '❓';
+            computerChoiceEl.textContent = '❓';
+            resultMessageEl.textContent = 'SELECT YOUR WEAPON!';
+            resultMessageEl.className = 'result-message waiting';
+            historyListEl.innerHTML = '<span style="color: rgba(255,255,255,0.3);">No battles yet</span>';
+            comboDisplay.classList.remove('active');
+
+            // Reset effect
+            explodeParticles(window.innerWidth / 2, window.innerHeight / 2, 50, 'neutral');
+        }
+
+        // Event listeners
+        choiceBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                play(btn.dataset.choice);
+            });
+        });
+
+        resetBtn.addEventListener('click', reset);
+
+        // Keyboard support
+        document.addEventListener('keydown', (e) => {
+            if (e.key === '1' || e.key.toLowerCase() === 's') play('scissors');
+            if (e.key === '2' || e.key.toLowerCase() === 'r') play('rock');
+            if (e.key === '3' || e.key.toLowerCase() === 'p') play('paper');
+        });
+
+        // Initial particles
+        setTimeout(() => {
+            explodeParticles(window.innerWidth / 2, window.innerHeight / 2, 40, 'neutral');
+        }, 500);
+    </script>
+</body>
+
+</html>
